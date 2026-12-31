@@ -11,7 +11,6 @@ import 'package:nothing_clock/providers/theme_provider.dart';
 import 'package:nothing_clock/providers/worldclocks_provider.dart';
 import 'package:nothing_clock/services/alarms_service.dart';
 import 'package:nothing_clock/services/location_manager.dart';
-import 'package:nothing_clock/services/permission_manager.dart';
 import 'package:nothing_clock/widgets/clock_stream_widget.dart';
 import 'package:nothing_clock/widgets/time_zone_clock.dart';
 import 'package:nothing_clock/widgets/world_map.dart';
@@ -192,8 +191,6 @@ class LocationInfo extends StatefulWidget {
 }
 
 class _LocationInfoState extends State<LocationInfo> {
-  String offset = "";
-
   late LocationManager locationManager;
 
   @override
@@ -206,53 +203,64 @@ class _LocationInfoState extends State<LocationInfo> {
   Widget build(BuildContext context) {
     ThemeData theme = Theme.of(context);
 
-    return Column(
-      children: [
-        FutureBuilder(
-          future: locationManager.initialization,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return LoadingAnimationWidget.horizontalRotatingDots(
-                  color: theme.colorScheme.onSurface, size: 15);
-            } else if (snapshot.hasError ||
-                locationManager.currentPosition?.latitude == null) {
-              debugPrint("Error: ${snapshot.error}");
-              debugPrint(
-                  "Place: ${locationManager.currentPosition?.placemark}");
-              return GestureDetector(
-                onTap: () async {
-                  await locationManager.refresh();
-                  if (locationManager.currentPosition?.latitude == null) {
-                    await locationManager.openSettingsIfBlocked();
-                  }
-                  if (mounted) setState(() {});
-                },
-                child: Text(
-                  locationManager.lastError == null
-                      ? tr("No location available")
-                      : '${tr("No location available")}\n${locationManager.lastError}',
-                  textAlign: TextAlign.center,
+    return ListenableBuilder(
+      listenable: locationManager,
+      builder: (context, _) {
+        if (locationManager.isRefreshing &&
+            locationManager.currentPosition == null) {
+          return LoadingAnimationWidget.horizontalRotatingDots(
+              color: theme.colorScheme.onSurface, size: 15);
+        } else if (locationManager.currentPosition?.latitude == null) {
+          final isBlocked = locationManager.lastError
+                  ?.contains("denied forever") ??
+              false;
+          return GestureDetector(
+            onTap: () async {
+              if (isBlocked) {
+                await locationManager.openSettingsIfBlocked();
+              } else {
+                await locationManager.refresh();
+              }
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4.0),
+              child: Text(
+                locationManager.lastError == null
+                    ? tr("No location available")
+                    : '${tr("No location available")}\n${locationManager.lastError}',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: theme.colorScheme.onSurface.withOpacity(0.8),
                 ),
-              );
-            } else {
-              return Column(
-                children: [
-                  Text(
-                    "${locationManager.currentPosition?.placemark?.locality ?? tr('Unknown location')} | UTC ${locationManager.currentPosition?.utcOffset}",
-                    style: const TextStyle(fontSize: 16),
-                  ),
-                  Text(
-                    "${locationManager.currentPosition?.latitude}, ${locationManager.currentPosition?.longitude}",
-                    style: TextStyle(
-                        fontSize: 12,
-                        color: theme.colorScheme.onSurface.withOpacity(0.8)),
-                  )
-                ],
-              );
-            }
-          },
-        ),
-      ],
+              ),
+            ),
+          );
+        } else {
+          final pos = locationManager.currentPosition!;
+          final locality = pos.placemark?.locality ??
+              pos.placemark?.subAdministrativeArea ??
+              pos.placemark?.administrativeArea ??
+              tr('Unknown location');
+          final utcStr = pos.utcOffset != null
+              ? (pos.utcOffset! >= 0 ? "+${pos.utcOffset}" : "${pos.utcOffset}")
+              : "";
+          return Column(
+            children: [
+              Text(
+                "$locality | UTC $utcStr",
+                style: const TextStyle(fontSize: 16),
+              ),
+              Text(
+                "${pos.latitude?.toStringAsFixed(4)}, ${pos.longitude?.toStringAsFixed(4)}",
+                style: TextStyle(
+                    fontSize: 12,
+                    color: theme.colorScheme.onSurface.withOpacity(0.8)),
+              )
+            ],
+          );
+        }
+      },
     );
   }
 }

@@ -41,7 +41,7 @@ class SettingsScreen extends StatelessWidget {
                     tr("Github Repository"),
                     tr("View the source code on Github, contribute, or report issues."),
                     FontAwesomeIcons.github, () {
-                  _launchURL("https://github.com/SushiiReboot/Nothing-Clock");
+                  _launchURL("https://github.com/rolross/Nothing-Clock");
                 }, null),
                 _buildListTile(
                     context,

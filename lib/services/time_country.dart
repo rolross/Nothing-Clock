@@ -14,8 +14,10 @@ class TimeCountry {
     return jsonData;
   }
 
-  static List<double>? getLatLngByCountryName(String countryName) {
-    data = getData();
+  static Future<List<double>?> getLatLngByCountryName(String countryName) async {
+    if (data == null) {
+      await init();
+    }
 
     for (var country in data!) {
       String commonName = country['name']['common'].toString().toLowerCase();
@@ -28,15 +30,18 @@ class TimeCountry {
       }
     }
 
-    print("country not found for $countryName");
     return null; // Return null if the country is not found
   }
 
-  static List<dynamic>? getData() {
+  static Future<List<dynamic>?> getData() async {
+    if (data == null) {
+      await init();
+    }
     return data;
   }
 
   static Future<void> init() async {
+    if (data != null) return;
     data = await _loadJsonFromAssets();
   }
 }

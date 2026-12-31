@@ -25,6 +25,7 @@ class NativeAlarms {
     required String kind,
     required String label,
     required bool repeat,
+    List<String> skipDates = const [],
   }) async {
     try {
       await _channel.invokeMethod('schedule', {
@@ -33,6 +34,7 @@ class NativeAlarms {
         'kind': kind,
         'label': label,
         'repeat': repeat,
+        'skip': skipDates.join(','),
       });
     } catch (e) {
       debugPrint('schedule failed: $e');

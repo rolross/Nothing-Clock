@@ -20,7 +20,6 @@ import 'package:nothing_clock/services/alarms_service.dart';
 import 'package:nothing_clock/services/native_alarms.dart';
 import 'package:nothing_clock/services/sync_service.dart';
 import 'package:nothing_clock/services/notification_service.dart';
-import 'package:nothing_clock/services/time_country.dart';
 import 'package:nothing_clock/theme/theme.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
@@ -37,10 +36,6 @@ Future<void> _safe(String name, Future<void> Function() action) async {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await _safe('displaymode', () async {
-    await FlutterDisplayMode.setHighRefreshRate();
-  });
-
   if (!Platform.isAndroid) {
     SystemChrome.setSystemUIOverlayStyle(
       const SystemUiOverlayStyle(statusBarColor: Colors.transparent),
@@ -53,30 +48,18 @@ Future<void> main() async {
     debugPrint('Init "timezones" failed: $e');
   }
 
-  await _safe('country', () async {
-    await TimeCountry.init();
-  });
-  await _safe('hive', () async {
-    await Hive.initFlutter();
-    Hive.registerAdapter(AlarmAdapter());
-  });
-  await _safe('locale', () async {
-    await AppLocale.init();
-  });
-  await _safe('dates', () async {
-    await initializeDateFormatting();
-  });
-  await _safe('notifications', () async {
-    await NotificationService.initialize();
-  });
-  await _safe('migrate', () async {
-    await AlarmsService.migrateToNative();
-  });
-
   final themeProvider = ThemeProvider();
-  await _safe('theme', () async {
-    await themeProvider.loadThemeFromPreferences();
-  });
+
+  // Run essential initializations in parallel before rendering first frame
+  await Future.wait([
+    _safe('hive', () async {
+      await Hive.initFlutter();
+      Hive.registerAdapter(AlarmAdapter());
+    }),
+    _safe('locale', () => AppLocale.init()),
+    _safe('dates', () => initializeDateFormatting()),
+    _safe('theme', () => themeProvider.loadThemeFromPreferences()),
+  ]);
 
   runApp(
     ChangeNotifierProvider(
@@ -85,6 +68,10 @@ Future<void> main() async {
     ),
   );
 
+  // Background non-blocking initializations after UI is shown
+  unawaited(_safe('displaymode', () => FlutterDisplayMode.setHighRefreshRate()));
+  unawaited(_safe('notifications', () => NotificationService.initialize()));
+  unawaited(_safe('migrate', () => AlarmsService.migrateToNative()));
   unawaited(NativeAlarms.init(NotificationService.handleRing));
   unawaited(SyncService.instance.init());
   unawaited(Permission.notification.request());

@@ -2,11 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hive/hive.dart';
 import 'package:nothing_clock/models/alarm.dart';
+import 'package:nothing_clock/utils/date_key.dart';
 import 'package:nothing_clock/services/native_alarms.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class AlarmsService {
   static List<Alarm>? _cachedAlarms;
+
+  /// Se incrementa cuando cambian alarmas desde fuera de la pantalla de alarmas.
+  static final ValueNotifier<int> changes = ValueNotifier<int>(0);
 
   static const MethodChannel _channel = MethodChannel('exactAlarmChannel');
 
@@ -100,6 +104,26 @@ class AlarmsService {
   }
 
   Future<void> scheduleAlarmAt(Alarm alarm, {bool skipNext = false}) async {
+    final dated = alarm.date == null ? null : parseDateKey(alarm.date!);
+    if (dated != null) {
+      final datedWhen = DateTime(
+          dated.year, dated.month, dated.day, alarm.time.hour, alarm.time.minute);
+      final datedId = _alarmId(alarm, 0);
+      final datedPrefs = await SharedPreferences.getInstance();
+      await datedPrefs.reload();
+      await datedPrefs.remove('once_fired_$datedId');
+      if (datedWhen.isAfter(DateTime.now())) {
+        await NativeAlarms.schedule(
+          id: datedId,
+          time: datedWhen,
+          kind: alarm.isSleep ? 'sleep' : 'alarm',
+          label: alarm.label,
+          repeat: false,
+        );
+      }
+      return;
+    }
+
     final days = _activeDays(alarm);
 
     if (days.isEmpty) {
@@ -124,7 +148,7 @@ class AlarmsService {
     for (final dayKey in days) {
       final weekday = dayStringToWeekday[dayKey];
       if (weekday == null) continue;
-      entries.add(MapEntry(weekday, _getNextOccurrence(alarm.time, weekday)));
+      entries.add(MapEntry(weekday, _nextNotSkipped(alarm, _getNextOccurrence(alarm.time, weekday))));
     }
     entries.sort((a, b) => a.value.compareTo(b.value));
     for (var i = 0; i < entries.length; i++) {
@@ -136,6 +160,7 @@ class AlarmsService {
         kind: alarm.isSleep ? 'sleep' : 'alarm',
         label: alarm.label,
         repeat: true,
+        skipDates: alarm.skipDates,
       );
     }
     if (alarm.isSleep) await rescheduleBedtime();
@@ -143,6 +168,12 @@ class AlarmsService {
 
   DateTime? nextTrigger(Alarm alarm) {
     final now = DateTime.now();
+    final dated = alarm.date == null ? null : parseDateKey(alarm.date!);
+    if (dated != null) {
+      final t = DateTime(
+          dated.year, dated.month, dated.day, alarm.time.hour, alarm.time.minute);
+      return t.isAfter(now) ? t : null;
+    }
     final days = _activeDays(alarm);
     if (days.isEmpty) {
       var when = DateTime(now.year, now.month, now.day, alarm.time.hour, alarm.time.minute);
@@ -153,10 +184,18 @@ class AlarmsService {
     for (final d in days) {
       final w = dayStringToWeekday[d];
       if (w == null) continue;
-      final t = _getNextOccurrence(alarm.time, w);
+      final t = _nextNotSkipped(alarm, _getNextOccurrence(alarm.time, w));
       if (best == null || t.isBefore(best)) best = t;
     }
     return best;
+  }
+
+  DateTime _nextNotSkipped(Alarm alarm, DateTime t) {
+    var r = t;
+    for (var i = 0; i < 120 && alarm.skipDates.contains(dateKey(r)); i++) {
+      r = DateTime(r.year, r.month, r.day + 7, r.hour, r.minute);
+    }
+    return r;
   }
 
   Future<void> cancelBedtime() async {
@@ -184,24 +223,50 @@ class AlarmsService {
     final bedTime = DateTime(2000, 1, 1, bedMin ~/ 60, bedMin % 60);
     final now = DateTime.now();
 
+    // Noches saltadas: si cruza medianoche, la fecha de dormir es la víspera.
+    final bedSkips = <String>[];
+    for (final k in sleep.skipDates) {
+      final d = parseDateKey(k);
+      if (d == null) continue;
+      final b = crossesMidnight ? DateTime(d.year, d.month, d.day - 1) : d;
+      bedSkips.add(dateKey(b));
+    }
+    final reminderSkips = <String>[];
+    if (reminder > 0) {
+      for (final k in bedSkips) {
+        final d = parseDateKey(k);
+        if (d == null) continue;
+        final r = DateTime(d.year, d.month, d.day, bedMin ~/ 60, bedMin % 60)
+            .subtract(Duration(minutes: reminder));
+        reminderSkips.add(dateKey(r));
+      }
+    }
+
     for (final d in days) {
       final wakeDay = dayStringToWeekday[d];
       if (wakeDay == null) continue;
       final bedDay = crossesMidnight
           ? (wakeDay == DateTime.monday ? DateTime.sunday : wakeDay - 1)
           : wakeDay;
-      final when = _getNextOccurrence(bedTime, bedDay);
+      var when = _getNextOccurrence(bedTime, bedDay);
+      for (var i = 0; i < 120 && bedSkips.contains(dateKey(when)); i++) {
+        when = DateTime(when.year, when.month, when.day + 7, when.hour, when.minute);
+      }
       await NativeAlarms.schedule(
         id: -1000 - wakeDay,
         time: when,
         kind: 'bedtime',
         label: '',
         repeat: true,
+        skipDates: bedSkips,
       );
       if (reminder > 0) {
         var r = when.subtract(Duration(minutes: reminder));
         while (!r.isAfter(now)) {
-          r = r.add(const Duration(days: 7));
+          r = DateTime(r.year, r.month, r.day + 7, r.hour, r.minute);
+        }
+        for (var i = 0; i < 120 && reminderSkips.contains(dateKey(r)); i++) {
+          r = DateTime(r.year, r.month, r.day + 7, r.hour, r.minute);
         }
         await NativeAlarms.schedule(
           id: -1100 - wakeDay,
@@ -209,6 +274,7 @@ class AlarmsService {
           kind: 'bedtime_reminder',
           label: '$reminder',
           repeat: true,
+          skipDates: reminderSkips,
         );
       }
     }

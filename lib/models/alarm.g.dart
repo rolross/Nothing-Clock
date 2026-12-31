@@ -23,13 +23,15 @@ class AlarmAdapter extends TypeAdapter<Alarm> {
       isEnabled: fields[2] == null ? false : fields[2] as bool,
       label: fields[4] == null ? '' : fields[4] as String,
       isSleep: fields[5] == null ? false : fields[5] as bool,
+      skipDates: (fields[6] as List?)?.cast<String>(),
+      date: fields[7] as String?,
     );
   }
 
   @override
   void write(BinaryWriter writer, Alarm obj) {
     writer
-      ..writeByte(6)
+      ..writeByte(8)
       ..writeByte(0)
       ..write(obj.time)
       ..writeByte(1)
@@ -41,7 +43,11 @@ class AlarmAdapter extends TypeAdapter<Alarm> {
       ..writeByte(4)
       ..write(obj.label)
       ..writeByte(5)
-      ..write(obj.isSleep);
+      ..write(obj.isSleep)
+      ..writeByte(6)
+      ..write(obj.skipDates)
+      ..writeByte(7)
+      ..write(obj.date);
   }
 
   @override

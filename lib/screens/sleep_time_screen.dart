@@ -8,6 +8,7 @@ import 'package:nothing_clock/services/ha_service.dart';
 import 'package:nothing_clock/services/nextcloud_client.dart';
 import 'package:nothing_clock/view_models/alarms_view_model.dart';
 import 'package:nothing_clock/widgets/alarms/day_selector.dart';
+import 'package:nothing_clock/screens/alarm_planner_screen.dart';
 import 'package:nothing_clock/widgets/nothing_pill.dart';
 import 'package:nothing_clock/widgets/switch_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -33,6 +34,7 @@ class _SleepTimeScreenState extends State<SleepTimeScreen> {
   int _reminder = 0;
   late Map<String, bool> _days;
   Timer? _saveTimer;
+  late final ValueNotifier<String> _durationNotifier;
 
   bool _hasNc = false;
   bool _haConfigured = false;
@@ -44,6 +46,7 @@ class _SleepTimeScreenState extends State<SleepTimeScreen> {
     super.initState();
     _wakeMin = widget.alarm.time.hour * 60 + widget.alarm.time.minute;
     _days = {for (final d in _order) d: widget.alarm.days[d] ?? false};
+    _durationNotifier = ValueNotifier<String>(_durationText());
     _load();
   }
 
@@ -52,6 +55,7 @@ class _SleepTimeScreenState extends State<SleepTimeScreen> {
     await p.reload();
     _bedMin = p.getInt('sleep_bedtime') ?? 23 * 60;
     _reminder = p.getInt('sleep_reminder') ?? 0;
+    _durationNotifier.value = _durationText();
     for (final e in HaService.events) {
       final n = p.getString('ha_name_$e');
       if (n != null && n.isNotEmpty) _haNames[e] = n;
@@ -66,6 +70,7 @@ class _SleepTimeScreenState extends State<SleepTimeScreen> {
 
   @override
   void dispose() {
+    _durationNotifier.dispose();
     if (_saveTimer?.isActive ?? false) {
       _saveTimer!.cancel();
       _save();
@@ -178,7 +183,7 @@ class _SleepTimeScreenState extends State<SleepTimeScreen> {
                 initialDateTime: DateTime(2000, 1, 1, minutes ~/ 60, minutes % 60),
                 onDateTimeChanged: (d) {
                   onChanged(d.hour * 60 + d.minute);
-                  setState(() {});
+                  _durationNotifier.value = _durationText();
                   _scheduleSave();
                 },
               ),
@@ -287,12 +292,17 @@ class _SleepTimeScreenState extends State<SleepTimeScreen> {
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 30),
           children: [
             Center(
-              child: Text(
-                _durationText(),
-                style: TextStyle(
-                    fontFamily: 'NDot',
-                    fontSize: 46,
-                    color: theme.colorScheme.onSurface),
+              child: ValueListenableBuilder<String>(
+                valueListenable: _durationNotifier,
+                builder: (context, durationText, _) {
+                  return Text(
+                    durationText,
+                    style: TextStyle(
+                        fontFamily: 'NDot',
+                        fontSize: 46,
+                        color: theme.colorScheme.onSurface),
+                  );
+                },
               ),
             ),
             Center(
@@ -345,6 +355,23 @@ class _SleepTimeScreenState extends State<SleepTimeScreen> {
                     ],
                   ),
                 ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            InkWell(
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => AlarmPlannerScreen(alarm: widget.alarm)),
+              ),
+              child: _Card(
+                child: Row(
+                  children: [
+                    _label(tr('CALENDAR')),
+                    const Spacer(),
+                    const Icon(Icons.chevron_right, color: Colors.white54),
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 10),

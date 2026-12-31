@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:hive/hive.dart';
 
 part 'alarm.g.dart';
@@ -24,5 +25,11 @@ class Alarm extends HiveObject {
   @HiveField(5, defaultValue: false)
   bool isSleep;
 
-  Alarm({int? id, required this.time, required this.days, this.isEnabled = false, this.label = '', this.isSleep = false}) : id = id ?? DateTime.now().millisecondsSinceEpoch % (1 << 31);
+  @HiveField(6)
+  List<String> skipDates;
+
+  @HiveField(7)
+  String? date;
+
+  Alarm({int? id, required this.time, required this.days, this.isEnabled = false, this.label = '', this.isSleep = false, List<String>? skipDates, this.date}) : id = id ?? (DateTime.now().millisecondsSinceEpoch + Random().nextInt(999999)) % 0x7FFFFFFF, skipDates = skipDates ?? <String>[];
 }

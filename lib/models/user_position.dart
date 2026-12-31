@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:geocoding/geocoding.dart';
 
 /// A model that represents the user's geographic position, including
@@ -21,8 +22,6 @@ class UserPosition {
   UserPosition({this.placemark, this.utcOffset, required this.latitude, required this.longitude});
 
   /// Creates a [UserPosition] from a JSON [Map].
-  ///
-  /// The JSON should contain numeric values for 'latitude' and 'longitude'.
   factory UserPosition.fromJson(Map<String, dynamic> json) {
     return UserPosition(
       latitude: json['latitude'] is double
@@ -31,57 +30,56 @@ class UserPosition {
       longitude: json['longitude'] is double
           ? json['longitude'] as double
           : (json['longitude'] as num?)?.toDouble(),
+      utcOffset: json['utcOffset'] as int?,
     );
   }
 
   /// Serializes the given [placemark] into a JSON string.
-  ///
-  /// This method extracts key address details from the [placemark] and encodes them
-  /// into a JSON string.
   static String serializePlacemark(Placemark? placemark) {
-
-    if(placemark == null) {
+    if (placemark == null) {
       return '{}';
     }
 
     final Map<String, dynamic> data = {
-        'name': placemark.name,
-        'street': placemark.street,
-        'subLocality': placemark.subLocality,
-        'locality': placemark.locality,
-        'subAdministrativeArea': placemark.subAdministrativeArea,
-        'administrativeArea': placemark.administrativeArea,
-        'postalCode': placemark.postalCode,
-        'country': placemark.country,
-        'isoCountryCode': placemark.isoCountryCode,
+      'name': placemark.name,
+      'street': placemark.street,
+      'subLocality': placemark.subLocality,
+      'locality': placemark.locality,
+      'subAdministrativeArea': placemark.subAdministrativeArea,
+      'administrativeArea': placemark.administrativeArea,
+      'postalCode': placemark.postalCode,
+      'country': placemark.country,
+      'isoCountryCode': placemark.isoCountryCode,
     };
 
     return jsonEncode(data);
   }
 
   /// Deserializes a JSON string [jsonData] into a [Placemark] object.
-  ///
-  /// The JSON string must contain the same keys as produced by [serializePlacemark].
   static Placemark deserializePlacemark(String jsonData) {
-    final Map<String, dynamic> data = jsonDecode(jsonData);
-    return Placemark(
-      name: data['name'],
-      street: data['street'],
-      subLocality: data['subLocality'],
-      locality: data['locality'],
-      subAdministrativeArea: data['subAdministrativeArea'],
-      administrativeArea: data['administrativeArea'],
-      postalCode: data['postalCode'],
-      country: data['country'],
-      isoCountryCode: data['isoCountryCode'],
-    );
+    try {
+      final Map<String, dynamic> data = jsonDecode(jsonData);
+      return Placemark(
+        name: data['name'],
+        street: data['street'],
+        subLocality: data['subLocality'],
+        locality: data['locality'],
+        subAdministrativeArea: data['subAdministrativeArea'],
+        administrativeArea: data['administrativeArea'],
+        postalCode: data['postalCode'],
+        country: data['country'],
+        isoCountryCode: data['isoCountryCode'],
+      );
+    } catch (e) {
+      debugPrint("Error deserializing Placemark: $e");
+      return const Placemark();
+    }
   }
 
   /// Converts the [UserPosition] into a JSON [Map].
-  ///
-  /// Note: The [placemark] is not included in the JSON representation.
   Map<String, dynamic> toJson() => {
         'latitude': latitude,
         'longitude': longitude,
+        'utcOffset': utcOffset,
       };
 }

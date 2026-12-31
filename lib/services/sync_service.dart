@@ -164,6 +164,8 @@ class SyncService extends ChangeNotifier with WidgetsBindingObserver {
               'enabled': a.isEnabled,
               'label': a.label,
               'sleep': a.isSleep,
+              'skip': (List<String>.from(a.skipDates)..sort()),
+              'date': a.date,
             })
         .toList();
     alarms.sort((a, b) => (a['id'] as int).compareTo(b['id'] as int));
@@ -233,6 +235,8 @@ class SyncService extends ChangeNotifier with WidgetsBindingObserver {
         isEnabled: m['enabled'] == true,
         label: (m['label'] as String?) ?? '',
         isSleep: m['sleep'] == true,
+        skipDates: ((m['skip'] as List?) ?? const []).cast<String>().toList(),
+        date: m['date'] as String?,
       );
     }).toList();
     await AlarmsService().replaceAll(alarms);

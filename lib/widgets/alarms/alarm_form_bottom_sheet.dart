@@ -1,6 +1,10 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:nothing_clock/models/alarm.dart';
+import 'package:intl/intl.dart';
+import 'package:nothing_clock/screens/alarm_planner_screen.dart';
+import 'package:nothing_clock/utils/date_key.dart';
+import 'package:nothing_clock/widgets/alarms/month_calendar.dart';
 import 'package:nothing_clock/l10n/app_locale.dart';
 import 'package:nothing_clock/widgets/alarms/day_selector.dart';
 
@@ -45,7 +49,9 @@ class _AlarmFormBottomSheetState extends State<AlarmFormBottomSheet> {
 
   final TextEditingController _labelController = TextEditingController();
 
-  Map<String, bool> get _effectiveDays => _isScheduled
+  String? _date;
+
+  Map<String, bool> get _effectiveDays => (_isScheduled && _date == null)
       ? _selectedDays
       : {for (final k in _selectedDays.keys) k: false};
 
@@ -66,6 +72,7 @@ class _AlarmFormBottomSheetState extends State<AlarmFormBottomSheet> {
         for (final e in _selectedDays.entries) e.key: a.days[e.key] ?? false
       };
       _isScheduled = _selectedDays.values.any((v) => v);
+      _date = a.date;
     }
   }
 
@@ -112,6 +119,8 @@ class _AlarmFormBottomSheetState extends State<AlarmFormBottomSheet> {
                   });
                 },
               ),
+              const SizedBox(height: 8),
+              _buildDateRow(theme),
               const SizedBox(height: 20),
               
               // Save button
@@ -134,6 +143,75 @@ class _AlarmFormBottomSheetState extends State<AlarmFormBottomSheet> {
     );
   }
 
+  Future<void> _pickDate() async {
+    final current = _date == null ? null : parseDateKey(_date!);
+    final d = await showNothingDatePicker(context, initial: current);
+    if (d != null) {
+      setState(() {
+        _date = dateKey(d);
+        _isScheduled = false;
+      });
+    }
+  }
+
+  Widget _buildDateRow(ThemeData theme) {
+    final parsed = _date == null ? null : parseDateKey(_date!);
+    final label = parsed == null
+        ? tr("ADD DATE")
+        : DateFormat('EEE d MMM', AppLocale.code).format(parsed).toUpperCase();
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Flexible(
+          child: InkWell(
+            onTap: _pickDate,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.calendar_today_outlined, size: 16),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(label,
+                        style: const TextStyle(letterSpacing: 1.2, fontSize: 12)),
+                  ),
+                  if (parsed != null) ...[
+                    const SizedBox(width: 10),
+                    InkWell(
+                      onTap: () => setState(() => _date = null),
+                      child: const Icon(Icons.close, size: 16),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (widget.alarm != null && _date == null && _isScheduled)
+          InkWell(
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                  builder: (_) => AlarmPlannerScreen(alarm: widget.alarm!)),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.event_busy_outlined, size: 16),
+                  const SizedBox(width: 8),
+                  Text(tr("CALENDAR"),
+                      style: const TextStyle(letterSpacing: 1.2, fontSize: 12)),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   /// Builds the time picker widget with Cupertino style
   Widget _buildTimePicker() {
     return Container(
@@ -147,9 +225,7 @@ class _AlarmFormBottomSheetState extends State<AlarmFormBottomSheet> {
             use24hFormat: true,
             initialDateTime: _selectedTime,
             onDateTimeChanged: (value) {
-              setState(() {
-                _selectedTime = value;
-              });
+              _selectedTime = value;
             },
           ),
         ),
@@ -176,9 +252,10 @@ class _AlarmFormBottomSheetState extends State<AlarmFormBottomSheet> {
   /// Handles saving the new alarm using the provided callback.
   void _onSavePressed() {
     if (widget.alarm != null) {
+      widget.alarm!.date = _date;
       widget.onUpdate?.call(_selectedTime, _effectiveDays, _labelController.text.trim());
     } else {
-      widget.onSave?.call(Alarm(time: _selectedTime, days: _effectiveDays, label: _labelController.text.trim()));
+      widget.onSave?.call(Alarm(time: _selectedTime, days: _effectiveDays, label: _labelController.text.trim(), date: _date));
     }
     Navigator.pop(context);
   }

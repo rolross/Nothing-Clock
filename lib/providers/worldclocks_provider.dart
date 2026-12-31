@@ -29,15 +29,16 @@ class WorldClocksProvider with ChangeNotifier {
     SyncService.remoteApplied.addListener(_onRemoteApplied);
   }
 
-  /// Asynchronously initializes the world clocks by fetching their time data.
+  /// Asynchronously initializes the world clocks using cached data,
+  /// then updates timezone data in the background if needed.
   Future<void> _initialize() async {
     final prefsSeconds = await SharedPreferences.getInstance();
     _showSeconds = prefsSeconds.getBool('show_seconds') ?? false;
     WorldClockData.showSeconds = _showSeconds;
     _updateSecondsTimer();
     await _loadWorldClocks();
-    await _fetchInitialTimeData(); 
-    notifyListeners();
+    updateWorldClocks();
+    unawaited(_fetchInitialTimeData());
   }
 
   /// Loads saved world clocks from SharedPreferences
@@ -91,19 +92,26 @@ class WorldClocksProvider with ChangeNotifier {
   }
 
   Future<void> _fetchInitialTimeData() async {
+    bool updated = false;
     for (var worldClock in _worldClocks) {
+      if (worldClock.timezoneId != null) continue;
 
-      // Fetch the UTC offset for the given continent and capital.
-      final response = await _fetchUtcTimezone(worldClock.latitude, worldClock.longitude);
-      worldClock.utc = response.utcOffset;
-      worldClock.timezoneId = _lastTimezoneId ?? worldClock.timezoneId;
-
-      // Recalculate the clock's time offset based on the new UTC value and the standard UTC time.
-      worldClock.calculateTimeOffset();
+      try {
+        final response = await _fetchUtcTimezone(worldClock.latitude, worldClock.longitude);
+        if (_lastTimezoneId != null) {
+          worldClock.utc = response.utcOffset;
+          worldClock.timezoneId = _lastTimezoneId;
+          worldClock.calculateTimeOffset();
+          updated = true;
+        }
+      } catch (e) {
+        debugPrint("Background timezone fetch failed: $e");
+      }
     }
-    await _saveWorldClocks();
-
-    notifyListeners();
+    if (updated) {
+      await _saveWorldClocks();
+      notifyListeners();
+    }
   }
 
   /// Subscribes to the shared clock event stream provided by ClockProvider.
@@ -151,8 +159,8 @@ class WorldClocksProvider with ChangeNotifier {
     WorldClockData.showSeconds = _showSeconds;
     _updateSecondsTimer();
     await _loadWorldClocks();
-    await _fetchInitialTimeData();
-    notifyListeners();
+    updateWorldClocks();
+    unawaited(_fetchInitialTimeData());
   }
 
   /// Updates all world clocks by recalculating their time offsets.

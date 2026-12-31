@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:nothing_clock/models/alarm.dart';
+import 'package:nothing_clock/utils/date_key.dart';
 import 'package:nothing_clock/services/alarms_service.dart';
 import 'package:nothing_clock/services/sync_service.dart';
 
@@ -15,7 +16,7 @@ class AlarmsViewModel with ChangeNotifier {
   Future<void> loadAlarms() async {
     final all = await _alarmsService.loadAlarms();
     for (final a in all) {
-      if (a.isEnabled && !AlarmsService.hasDays(a) && await AlarmsService.consumeOnceFired(a)) {
+      if (a.isEnabled && !AlarmsService.hasDays(a) && (await AlarmsService.consumeOnceFired(a) || _datePassed(a))) {
         a.isEnabled = false;
         a.uiRev++;
         await a.save();
@@ -43,6 +44,14 @@ class AlarmsViewModel with ChangeNotifier {
     }
     _sleepAlarm = sleep;
     notifyListeners();
+  }
+
+  bool _datePassed(Alarm a) {
+    if (a.date == null) return false;
+    final d = parseDateKey(a.date!);
+    if (d == null) return false;
+    return DateTime(d.year, d.month, d.day, a.time.hour, a.time.minute)
+        .isBefore(DateTime.now());
   }
 
   Future<void> addAlarm(Alarm newAlarm) async {
@@ -81,8 +90,14 @@ class AlarmsViewModel with ChangeNotifier {
   }
 
   Future<void> skipNextOccurrence(Alarm alarm) async {
+    final next = _alarmsService.nextTrigger(alarm);
+    if (next != null) {
+      alarm.skipDates = [...alarm.skipDates, dateKey(next)];
+      await alarm.save();
+    }
     await _alarmsService.cancelAlarm(alarm);
-    await _alarmsService.scheduleAlarmAt(alarm, skipNext: true);
+    await _alarmsService.scheduleAlarmAt(alarm);
+    SyncService.markDirty();
     alarm.uiRev++;
     notifyListeners();
   }

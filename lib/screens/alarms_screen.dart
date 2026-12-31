@@ -32,6 +32,7 @@ class _AlarmsScreenState extends State<AlarmsScreen> with WidgetsBindingObserver
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     SyncService.remoteApplied.addListener(_loadAlarms);
+    AlarmsService.changes.addListener(_loadAlarms);
     
     // Initialize view model
     _viewModel = AlarmsViewModel();
@@ -49,6 +50,7 @@ class _AlarmsScreenState extends State<AlarmsScreen> with WidgetsBindingObserver
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     SyncService.remoteApplied.removeListener(_loadAlarms);
+    AlarmsService.changes.removeListener(_loadAlarms);
     super.dispose();
   }
 

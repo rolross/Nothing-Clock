@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:nothing_clock/utils/date_key.dart';
 import 'package:nothing_clock/l10n/app_locale.dart';
 import 'package:nothing_clock/models/alarm.dart';
 import 'package:nothing_clock/providers/theme_provider.dart';
@@ -159,7 +161,7 @@ class AlarmBlock extends StatelessWidget {
     // Compute display of selected days or 'EVERYDAY'.
     const daysOrder = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
     final activeDays = daysOrder.where((d) => alarm.days[d] ?? false).toList();
-    final daysText = activeDays.isEmpty ? tr("ONCE") : activeDays.map(tr).join(", ");
+    final daysText = alarm.date != null ? _dateLabel(alarm.date!) : (activeDays.isEmpty ? tr("ONCE") : activeDays.map(tr).join(", "));
 
     return GestureDetector(
       onTap: onTap,
@@ -212,3 +214,9 @@ class AlarmBlock extends StatelessWidget {
     ));
   }
 } 
+
+String _dateLabel(String key) {
+  final d = parseDateKey(key);
+  if (d == null) return key;
+  return DateFormat('d MMM', AppLocale.code).format(d).toUpperCase();
+}

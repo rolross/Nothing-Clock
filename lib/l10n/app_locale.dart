@@ -13,6 +13,12 @@ const Map<String, Map<String, String>> _translations = {
     "View the source code on Github, contribute, or report issues.":
         "Mira el código fuente en GitHub, colabora o reporta problemas.",
     "Language": "Idioma",
+    "ADD DATE": "AÑADIR FECHA",
+    "CALENDAR": "CALENDARIO",
+    "RINGS": "SUENA",
+    "SKIPPED": "SALTADA",
+    "Tap a day to skip the alarm": "Toca un día para saltarte la alarma ese día",
+    "Tap a day to move the alarm": "Toca un día para mover la alarma",
     "Rings in": "Sonará en",
     "SLEEP": "SUEÑO",
     "BEDTIME": "ACOSTARME",

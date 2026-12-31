@@ -1,19 +1,21 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:nothing_clock/models/user_position.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-class LocationManager {
+class LocationManager extends ChangeNotifier {
   static final LocationManager _instance = LocationManager._internal();
 
   UserPosition? _currentPosition;
   UserPosition? get currentPosition => _currentPosition;
 
   String? lastError;
+  bool isRefreshing = false;
 
   late final Future<void> initialization;
 
@@ -83,39 +85,47 @@ class LocationManager {
   }
 
   Future<void> saveLocation(UserPosition position) async {
-    const FlutterSecureStorage storage = FlutterSecureStorage(
-        aOptions: AndroidOptions(encryptedSharedPreferences: true));
-    await storage.write(key: "latitude", value: position.latitude.toString());
-    await storage.write(key: "longitude", value: position.longitude.toString());
-    await storage.write(
-        key: "placemark",
-        value: UserPosition.serializePlacemark(position.placemark));
-    await storage.write(key: "utcOffset", value: position.utcOffset.toString());
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (position.latitude != null && position.longitude != null) {
+        await prefs.setDouble("location_latitude", position.latitude!);
+        await prefs.setDouble("location_longitude", position.longitude!);
+        await prefs.setString(
+            "location_placemark", UserPosition.serializePlacemark(position.placemark));
+        await prefs.setInt("location_utcOffset", position.utcOffset ?? _deviceUtcOffset());
+      }
+    } catch (e) {
+      debugPrint("Error saving location to SharedPreferences: $e");
+    }
   }
 
   Future<UserPosition> loadLocation() async {
-    const FlutterSecureStorage storage = FlutterSecureStorage(
-        aOptions: AndroidOptions(encryptedSharedPreferences: true));
-    String? latitude = await storage.read(key: "latitude");
-    String? longitude = await storage.read(key: "longitude");
-    String? utcOffset = await storage.read(key: "utcOffset");
-    String? placemarkString = await storage.read(key: "placemark");
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      double? latitude = prefs.getDouble("location_latitude");
+      double? longitude = prefs.getDouble("location_longitude");
+      int? utcOffset = prefs.getInt("location_utcOffset");
+      String? placemarkString = prefs.getString("location_placemark");
 
-    Placemark? placemark;
-    if (placemarkString != null) {
-      placemark = UserPosition.deserializePlacemark(placemarkString);
-    }
+      Placemark? placemark;
+      if (placemarkString != null) {
+        placemark = UserPosition.deserializePlacemark(placemarkString);
+      }
 
-    if (latitude == null || longitude == null || utcOffset == null) {
+      if (latitude == null || longitude == null) {
+        return UserPosition(
+            latitude: null, longitude: null, placemark: placemark, utcOffset: 0);
+      }
+
       return UserPosition(
-          latitude: null, longitude: null, placemark: placemark, utcOffset: 0);
+          latitude: latitude,
+          longitude: longitude,
+          utcOffset: utcOffset ?? _deviceUtcOffset(),
+          placemark: placemark);
+    } catch (e) {
+      debugPrint("Error loading location from SharedPreferences: $e");
+      return UserPosition(latitude: null, longitude: null, utcOffset: 0);
     }
-
-    return UserPosition(
-        latitude: double.parse(latitude),
-        longitude: double.parse(longitude),
-        utcOffset: int.parse(utcOffset),
-        placemark: placemark);
   }
 
   Future<Position> _determineUserPosition() async {
@@ -128,8 +138,10 @@ class LocationManager {
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
     }
-    if (permission == LocationPermission.denied ||
-        permission == LocationPermission.deniedForever) {
+    if (permission == LocationPermission.deniedForever) {
+      throw Exception("Location permission denied forever.");
+    }
+    if (permission == LocationPermission.denied) {
       throw Exception("Location permission not granted.");
     }
 
@@ -148,18 +160,7 @@ class LocationManager {
   }
 
   Future<void> _initializeLocation() async {
-    UserPosition cached;
-    try {
-      cached = await loadLocation();
-    } catch (e) {
-      debugPrint("Secure storage failed, resetting: $e");
-      try {
-        await const FlutterSecureStorage(
-                aOptions: AndroidOptions(encryptedSharedPreferences: true))
-            .deleteAll();
-      } catch (_) {}
-      cached = UserPosition(latitude: null, longitude: null, utcOffset: 0);
-    }
+    UserPosition cached = await loadLocation();
 
     if (cached.latitude != null && cached.longitude != null) {
       _currentPosition = UserPosition(
@@ -169,22 +170,21 @@ class LocationManager {
         utcOffset: _deviceUtcOffset(),
       );
       debugPrint("Loaded cached location: $_currentPosition");
-      return;
+      notifyListeners();
     }
 
     await _refreshLocation();
   }
 
   Future<void> openSettingsIfBlocked() async {
-    final permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.deniedForever) {
-      await Geolocator.openAppSettings();
-    }
+    await Geolocator.openAppSettings();
   }
 
   Future<void> refresh() => _refreshLocation();
 
   Future<void> _refreshLocation() async {
+    isRefreshing = true;
+    notifyListeners();
     try {
       final locationAddress = await getAddressFromLatLng(null);
       _currentPosition = locationAddress;
@@ -193,6 +193,9 @@ class LocationManager {
     } catch (e) {
       debugPrint("Error initializing location: $e");
       lastError = e.toString().replaceFirst('Exception: ', '');
+    } finally {
+      isRefreshing = false;
+      notifyListeners();
     }
   }
 }

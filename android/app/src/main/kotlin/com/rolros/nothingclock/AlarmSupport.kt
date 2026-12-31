@@ -120,7 +120,7 @@ object AlarmScheduler {
     }
 
     private fun store(
-        context: Context, id: Int, time: Long, kind: String, label: String, repeat: Boolean
+        context: Context, id: Int, time: Long, kind: String, label: String, repeat: Boolean, skip: String = ""
     ) {
         val arr = load(context)
         val out = JSONArray()
@@ -135,6 +135,7 @@ object AlarmScheduler {
                 .put("kind", kind)
                 .put("label", label)
                 .put("repeat", repeat)
+                .put("skip", skip)
         )
         save(context, out)
     }
@@ -158,6 +159,26 @@ object AlarmScheduler {
         return null
     }
 
+    fun storedSkip(context: Context, id: Int): String {
+        val arr = load(context)
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            if (o.getInt("id") == id) return o.optString("skip", "")
+        }
+        return ""
+    }
+
+    fun isSkipped(time: Long, skip: String): Boolean {
+        if (skip.isEmpty()) return false
+        val c = Calendar.getInstance()
+        c.timeInMillis = time
+        val key = String.format(
+            Locale.US, "%04d-%02d-%02d",
+            c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH)
+        )
+        return skip.split(",").contains(key)
+    }
+
     fun nextWeek(time: Long): Long {
         val c = Calendar.getInstance()
         c.timeInMillis = time
@@ -166,17 +187,27 @@ object AlarmScheduler {
     }
 
     fun schedule(
-        context: Context, id: Int, triggerAt: Long, kind: String, label: String, repeat: Boolean
+        context: Context, id: Int, triggerAt: Long, kind: String, label: String, repeat: Boolean,
+        skip: String = ""
     ) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val show = PendingIntent.getActivity(
-            context, id, Intent(context, MainActivity::class.java), piFlags()
-        )
-        am.setAlarmClock(
-            AlarmManager.AlarmClockInfo(triggerAt, show),
-            firePendingIntent(context, id, kind, label, repeat)
-        )
-        store(context, id, triggerAt, kind, label, repeat)
+        if (kind == "bedtime" || kind == "bedtime_reminder") {
+            val pi = firePendingIntent(context, id, kind, label, repeat)
+            if (Build.VERSION.SDK_INT >= 23) {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+            } else {
+                am.setExact(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+            }
+        } else {
+            val show = PendingIntent.getActivity(
+                context, id, Intent(context, MainActivity::class.java), piFlags()
+            )
+            am.setAlarmClock(
+                AlarmManager.AlarmClockInfo(triggerAt, show),
+                firePendingIntent(context, id, kind, label, repeat)
+            )
+        }
+        store(context, id, triggerAt, kind, label, repeat, skip)
     }
 
     fun cancel(context: Context, id: Int) {
@@ -202,7 +233,11 @@ object AlarmScheduler {
                 }
                 while (time <= now) time = nextWeek(time)
             }
-            schedule(context, id, time, o.getString("kind"), o.getString("label"), repeat)
+            val skip = o.optString("skip", "")
+            if (repeat) {
+                while (isSkipped(time, skip)) time = nextWeek(time)
+            }
+            schedule(context, id, time, o.getString("kind"), o.getString("label"), repeat, skip)
         }
     }
 }
@@ -219,7 +254,9 @@ class AlarmReceiver : BroadcastReceiver() {
             var next = AlarmScheduler.nextWeek(stored)
             val now = System.currentTimeMillis()
             while (next <= now) next = AlarmScheduler.nextWeek(next)
-            AlarmScheduler.schedule(context, id, next, kind, label, true)
+            val skip = AlarmScheduler.storedSkip(context, id)
+            while (AlarmScheduler.isSkipped(next, skip)) next = AlarmScheduler.nextWeek(next)
+            AlarmScheduler.schedule(context, id, next, kind, label, true, skip)
         } else {
             AlarmScheduler.remove(context, id)
             if (kind == "timer") {

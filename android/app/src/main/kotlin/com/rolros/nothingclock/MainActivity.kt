@@ -132,7 +132,8 @@ class MainActivity : FlutterActivity() {
                     val kind = call.argument<String>("kind") ?: "alarm"
                     val label = call.argument<String>("label") ?: ""
                     val repeat = call.argument<Boolean>("repeat") ?: false
-                    AlarmScheduler.schedule(applicationContext, id, time, kind, label, repeat)
+                    val skip = call.argument<String>("skip") ?: ""
+                    AlarmScheduler.schedule(applicationContext, id, time, kind, label, repeat, skip)
                     result.success(null)
                 }
                 "cancel" -> {
