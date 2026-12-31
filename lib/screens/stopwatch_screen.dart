@@ -15,27 +15,21 @@ class _StopwatchScreenState extends State<StopwatchScreen>
   late AnimationController _timerAnimationController;
   late Animation<double> _timerAnimation;
 
-  // Keep track of the current lap count
   int _lastLapCount = 0;
 
-  // Single animation controller for all lap movements
   late AnimationController _lapsAnimationController;
   late Animation<double> _lapsAnimation;
 
-  // Scroll controller for lap times
   final ScrollController _scrollController = ScrollController();
   
-  // Flag to track if a new lap was just added
   bool _newLapAdded = false;
 
-  // Store lap item heights for smooth animation
-  final double _defaultItemHeight = 50.0; // Estimated height of a lap item
+  final double _defaultItemHeight = 50.0;
 
   @override
   void initState() {
     super.initState();
 
-    // Animation for showing and hiding the timer display
     _timerAnimationController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 400),
@@ -46,22 +40,19 @@ class _StopwatchScreenState extends State<StopwatchScreen>
       curve: Curves.easeInOut,
     );
 
-    // Animation controller for lap movements
     _lapsAnimationController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 700), // Slightly longer for smoother movement
+      duration: const Duration(milliseconds: 700),
     );
 
     _lapsAnimation = CurvedAnimation(
       parent: _lapsAnimationController,
       curve: Curves.easeOutCubic,
     );
-    // Rebuild on each frame of lap animation
     _lapsAnimation.addListener(() {
       setState(() {});
     });
 
-    // Rebuild on scroll to update item scales and opacities
     _scrollController.addListener(() {
       setState(() {});
     });
@@ -80,7 +71,6 @@ class _StopwatchScreenState extends State<StopwatchScreen>
     ThemeData theme = Theme.of(context);
     final stopwatch = Provider.of<StopwatchProvider>(context);
 
-    // Control the animation based on timer visibility
     if (stopwatch.showTimer &&
         !_timerAnimationController.isAnimating &&
         _timerAnimationController.status != AnimationStatus.completed) {
@@ -91,18 +81,13 @@ class _StopwatchScreenState extends State<StopwatchScreen>
       _timerAnimationController.reverse();
     }
 
-    // Check if a new lap has been added
     if (stopwatch.laps.length > _lastLapCount) {
-      // Start the animation for all laps to move
       if (_lapsAnimationController.status != AnimationStatus.forward) {
         _lapsAnimationController.forward(from: 0.0);
       }
       _newLapAdded = true;
       _lastLapCount = stopwatch.laps.length;
-      
-      // Reset emphasized item to top when new lap is added
-      
-      // Scroll to the top when a new lap is added (after animation completes)
+
       _lapsAnimationController.addStatusListener((status) {
         if (status == AnimationStatus.completed && _scrollController.hasClients) {
           _scrollController.animateTo(
@@ -122,129 +107,118 @@ class _StopwatchScreenState extends State<StopwatchScreen>
       _newLapAdded = false;
     }
 
-    return Scaffold(
-      body: SafeArea(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            // Timer display area with fixed height to prevent layout shifts
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    height: 80,
-                    alignment: Alignment.center,
-                    child: AnimatedBuilder(
-                      animation: _timerAnimation,
-                      builder: (context, child) {
-                        return Opacity(
-                          opacity: _timerAnimation.value,
-                          child: child,
-                        );
-                      },
-                      child: Text(
-                        stopwatch.formattedTime,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 50,
-                          fontWeight: FontWeight.w300,
-                          fontFamily: 'Roboto',
-                        ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  height: 80,
+                  alignment: Alignment.center,
+                  child: AnimatedBuilder(
+                    animation: _timerAnimation,
+                    builder: (context, child) {
+                      return Opacity(
+                        opacity: _timerAnimation.value,
+                        child: child,
+                      );
+                    },
+                    child: Text(
+                      stopwatch.formattedTime,
+                      style: TextStyle(
+                        color: theme.colorScheme.onSurface,
+                        fontSize: 50,
+                        fontWeight: FontWeight.w300,
+                        fontFamily: 'Roboto',
                       ),
                     ),
                   ),
-                  // Lap times display
-                  AnimatedOpacity(
-                    opacity: stopwatch.laps.isNotEmpty ? 1.0 : 0.0,
-                    duration: const Duration(milliseconds: 300),
-                    child: Container(
-                      height: stopwatch.laps.isNotEmpty ? 3 * _defaultItemHeight : 0,
-                      padding: const EdgeInsets.symmetric(vertical: 8.0),
-                      child: _buildScrollableLapsList(stopwatch),
-                    ),
+                ),
+                AnimatedOpacity(
+                  opacity: stopwatch.laps.isNotEmpty ? 1.0 : 0.0,
+                  duration: const Duration(milliseconds: 300),
+                  child: Container(
+                    height: stopwatch.laps.isNotEmpty ? 3 * _defaultItemHeight : 0,
+                    padding: const EdgeInsets.symmetric(vertical: 8.0),
+                    child: _buildScrollableLapsList(stopwatch),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
+          ),
 
-            Padding(
-              padding: const EdgeInsets.only(bottom: 75.0),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  // Reset button
-                  StopwatchBtnController(
-                      isFilled: false,
-                      filledColor: null,
-                      borderColor: Color(0xFFD71921),
-                      iconColor: null,
-                      icon: Icons.refresh,
-                      onTap: stopwatch.elapsedMilliseconds > 0
-                          ? () {
-                              // Reset animations
-                              _lapsAnimationController.reset();
-                              _newLapAdded = false;
-
-                              stopwatch.reset();
-                            }
-                          : null),
-                  const SizedBox(
-                    width: 40,
-                  ),
-                  // Start/Pause button
-                  Transform.scale(
-                    scale: 1.5,
-                    child: StopwatchBtnController(
-                        isFilled: true,
-                        filledColor: theme.colorScheme.onSurface,
-                        borderColor: theme.colorScheme.onSurface,
-                        iconColor: theme.colorScheme.surface,
-                        icon: stopwatch.isRunning
-                            ? Icons.pause
-                            : Icons.play_arrow,
-                        onTap: stopwatch.isRunning
-                            ? stopwatch.pause
-                            : stopwatch.start),
-                  ),
-                  const SizedBox(
-                    width: 40,
-                  ),
-                  // Save Lap button
-                  StopwatchBtnController(
-                      isFilled: false,
-                      filledColor: null,
+          Padding(
+            padding: const EdgeInsets.only(bottom: 125.0),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                StopwatchBtnController(
+                    isFilled: false,
+                    filledColor: null,
+                    borderColor: const Color(0xFFD71921),
+                    iconColor: null,
+                    icon: Icons.refresh,
+                    onTap: stopwatch.elapsedMilliseconds > 0
+                        ? () {
+                            _lapsAnimationController.reset();
+                            _newLapAdded = false;
+                            stopwatch.reset();
+                          }
+                        : null),
+                const SizedBox(
+                  width: 40,
+                ),
+                Transform.scale(
+                  scale: 1.5,
+                  child: StopwatchBtnController(
+                      isFilled: true,
+                      filledColor: theme.colorScheme.onSurface,
                       borderColor: theme.colorScheme.onSurface,
-                      iconColor: null,
-                      icon: Icons.add,
-                      onTap: (stopwatch.isRunning ||
-                              stopwatch.elapsedMilliseconds > 0)
-                          ? () {
-                              // Ensure we're not already animating
-                              if (_lapsAnimationController.status != AnimationStatus.forward) {
-                                stopwatch.addLap();
-                                // Trigger rebuild without setting state - this avoids layout jumps
-                                WidgetsBinding.instance.addPostFrameCallback((_) {
-                                  setState(() {});
-                                });
-                              }
+                      iconColor: theme.colorScheme.surface,
+                      icon: stopwatch.isRunning
+                          ? Icons.pause
+                          : Icons.play_arrow,
+                      onTap: stopwatch.isRunning
+                          ? stopwatch.pause
+                          : stopwatch.start),
+                ),
+                const SizedBox(
+                  width: 40,
+                ),
+                StopwatchBtnController(
+                    isFilled: false,
+                    filledColor: null,
+                    borderColor: theme.colorScheme.onSurface,
+                    iconColor: null,
+                    icon: Icons.add,
+                    onTap: (stopwatch.isRunning ||
+                            stopwatch.elapsedMilliseconds > 0)
+                        ? () {
+                            if (_lapsAnimationController.status != AnimationStatus.forward) {
+                              stopwatch.addLap();
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                setState(() {});
+                              });
                             }
-                          : null),
-                ],
-              ),
-            )
-          ],
-        ),
+                          }
+                        : null),
+              ],
+            ),
+          )
+        ],
       ),
     );
   }
 
   Widget _buildScrollableLapsList(StopwatchProvider stopwatch) {
-    // Create a fixed-height scrollable list showing 3 items at a time
     return ListView.builder(
       controller: _scrollController,
       reverse: false,
-    padding: EdgeInsets.symmetric(vertical: _defaultItemHeight),
+      padding: EdgeInsets.symmetric(vertical: _defaultItemHeight),
       itemCount: stopwatch.laps.length,
       itemExtent: _defaultItemHeight,
       physics: const PageScrollPhysics(),
@@ -253,10 +227,8 @@ class _StopwatchScreenState extends State<StopwatchScreen>
   }
 
   Widget _buildLapItem(StopwatchProvider stopwatch, int index) {
-    // Map display index to lap data index so newest laps appear at the top
     final effectiveIndex = stopwatch.laps.length - 1 - index;
 
-    // Calculate continuous scale and opacity based on distance from center
     final scrollOffset = _scrollController.hasClients ? _scrollController.offset : 0.0;
     final viewportHeight = _scrollController.hasClients
         ? _scrollController.position.viewportDimension
@@ -271,9 +243,7 @@ class _StopwatchScreenState extends State<StopwatchScreen>
     final scale = 1.0 - fraction * (1.0 - 0.7);
     final opacity = 1.0 - fraction * (1.0 - 0.2);
 
-    // Animation for newly added items
     if (_newLapAdded && index == 0) {
-      // Animate newly added item by rebuilding each frame
       return Opacity(
         opacity: opacity * _lapsAnimation.value,
         child: Transform.scale(
@@ -295,7 +265,7 @@ class _StopwatchScreenState extends State<StopwatchScreen>
   }
 
   Widget _buildLapItemContent(StopwatchProvider stopwatch, int index) {
-    // The actual content of each lap item
+    final theme = Theme.of(context);
     return Container(
       height: _defaultItemHeight,
       alignment: Alignment.center,
@@ -303,12 +273,12 @@ class _StopwatchScreenState extends State<StopwatchScreen>
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(Icons.flag, color: Colors.white70, size: 16),
+          Icon(Icons.flag, color: theme.colorScheme.onSurface.withValues(alpha: 0.7), size: 16),
           const SizedBox(width: 8),
           Text(
             stopwatch.formatMilliseconds(stopwatch.laps[index]),
-            style: const TextStyle(
-              color: Colors.white,
+            style: TextStyle(
+              color: theme.colorScheme.onSurface,
               fontSize: 18,
               fontWeight: FontWeight.w400,
             ),

@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:nothing_clock/l10n/app_locale.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:intl/intl.dart';
 import 'package:loading_animation_widget/loading_animation_widget.dart';
 import 'package:nothing_clock/models/world_clock_data.dart';
@@ -28,7 +27,6 @@ class ClockScreen extends StatefulWidget {
 class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
   int numberOfAlarms = 0;
 
-  // Initialize state, add lifecycle observer, and schedule a callback to check alarm permission after the first frame.
   @override
   void initState() {
     super.initState();
@@ -38,7 +36,6 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
     });
 
     _loadAlarms();
-    // El permiso de ubicación lo pide LocationManager
   }
 
   @override
@@ -48,7 +45,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
   }
 
   @override
-  didChangeAppLifecycleState(AppLifecycleState state) {
+  void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _checkAndShowExactAlarmPopupRequest();
     }
@@ -56,6 +53,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
 
   void _loadAlarms() async {
     final alarms = await AlarmsService().loadAlarms();
+    if (!mounted) return;
     setState(() {
       numberOfAlarms = alarms.where((a) => !a.isSleep).length;
     });
@@ -69,9 +67,7 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
   Future<void> _checkAndShowExactAlarmPopupRequest() async {
     bool shouldShow = !(await _checkExactAlarmPermission());
 
-    debugPrint("Should show exact alarm permission request: $shouldShow");
-
-    if (shouldShow) {
+    if (shouldShow && mounted) {
       showDialog(
         context: context,
         builder: (context) {
@@ -84,7 +80,6 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
                   onPressed: () {
                     AlarmsService.openExactAlarmSettings();
                     Navigator.pop(context);
-                    debugPrint("Opening exact alarm settings");
                   },
                   child: Text(tr("Go to settings")))
             ],
@@ -100,91 +95,73 @@ class _ClockScreenState extends State<ClockScreen> with WidgetsBindingObserver {
     DateTime now = DateTime.now();
     String formattedDate = DateFormat("EEE, MMM dd", AppLocale.code).format(now);
 
-    double cellPadding = 10;
-    double clockContainerSize =
-        (MediaQuery.of(context).size.width - 40 - cellPadding) / 2;
-
     final pageProvider = Provider.of<PageProvider>(context);
     final themeProvider = Provider.of<ThemeProvider>(context);
     final worldClocksProvider = Provider.of<WorldClocksProvider>(context);
 
-    return Scaffold(
-      body: SafeArea(
-          child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: SingleChildScrollView(
-          child: Column(
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: ListView(
+        padding: const EdgeInsets.only(top: 10, bottom: 100),
+        children: [
+          const ClockStreamWidget(),
+          const LocationInfo(),
+          const SizedBox(height: 30),
+          const WorldMap(),
+          const SizedBox(height: 30),
+          Row(
             children: [
-              const ClockStreamWidget(),
-              const LocationInfo(),
-              const SizedBox(
-                height: 40,
+              InfoDisplayClock(
+                foregroundColor: Colors.white,
+                color: theme.colorScheme.tertiary,
+                text: formattedDate,
               ),
-              const WorldMap(),
-              const SizedBox(
-                height: 40,
-              ),
-              Row(
-                children: [
-                  InfoDisplayClock(
-                    foregroundColor: Colors.white,
-                    color: theme.colorScheme.tertiary,
-                    text: formattedDate,
-                  ),
-                  const SizedBox(
-                    width: 10,
-                  ),
-                  InfoDisplayClock(
-                    outlineColor: themeProvider.isDarkMode
-                        ? null
-                        : theme.colorScheme.onSurface,
-                    color: themeProvider.isDarkMode ? Colors.white : Colors.transparent,
-                    foregroundColor: themeProvider.isDarkMode ? Colors.black : theme.colorScheme.onSecondary,
-                    text:
-                        "$numberOfAlarms ${numberOfAlarms <= 1 ? tr("Alarm") : tr("Alarms")}",
-                    icon: FontAwesomeIcons.chevronRight,
-                    onTap: () {
-                      print("Go to alarms");
-                      pageProvider.setPage(1);
-                    },
-                  )
-                ],
-              ),
-              const SizedBox(
-                height: 20,
-              ),
-              SizedBox(
-                  height: ((worldClocksProvider.worldClocks.length + 1) ~/ 2) * (clockContainerSize + 10),
-                  child: GridView.builder(
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2,
-                            crossAxisSpacing: 10,
-                            mainAxisSpacing: 10),
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: worldClocksProvider.worldClocks.length,
-                    // In ClockScreen.dart
-                    itemBuilder: (context, index) {
-                      return ChangeNotifierProvider<WorldClockData>.value(
-                        value: worldClocksProvider.worldClocks[index],
-                        child: TimeZoneClock(
-                          data: worldClocksProvider.worldClocks[index],
-                        ),
-                      );
-                    },
-                  ))
+              const SizedBox(width: 10),
+              InfoDisplayClock(
+                outlineColor: themeProvider.isDarkMode
+                    ? null
+                    : theme.colorScheme.onSurface,
+                color: themeProvider.isDarkMode ? Colors.white : Colors.transparent,
+                foregroundColor: themeProvider.isDarkMode ? Colors.black : theme.colorScheme.onSecondary,
+                text:
+                    "$numberOfAlarms ${numberOfAlarms <= 1 ? tr("Alarm") : tr("Alarms")}",
+                icon: Icons.chevron_right,
+                onTap: () {
+                  pageProvider.setPage(1);
+                },
+              )
             ],
           ),
-        ),
-      )),
+          const SizedBox(height: 20),
+          if (worldClocksProvider.worldClocks.isNotEmpty)
+            GridView.builder(
+              padding: EdgeInsets.zero,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 10,
+                childAspectRatio: 1.0,
+              ),
+              itemCount: worldClocksProvider.worldClocks.length,
+              itemBuilder: (context, index) {
+                return ChangeNotifierProvider<WorldClockData>.value(
+                  value: worldClocksProvider.worldClocks[index],
+                  child: TimeZoneClock(
+                    data: worldClocksProvider.worldClocks[index],
+                  ),
+                );
+              },
+            ),
+        ],
+      ),
     );
   }
 }
 
 class LocationInfo extends StatefulWidget {
-  const LocationInfo({
-    super.key,
-  });
+  const LocationInfo({super.key});
 
   @override
   State<LocationInfo> createState() => _LocationInfoState();
@@ -231,7 +208,7 @@ class _LocationInfoState extends State<LocationInfo> {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 13,
-                  color: theme.colorScheme.onSurface.withOpacity(0.8),
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.8),
                 ),
               ),
             ),
@@ -249,13 +226,17 @@ class _LocationInfoState extends State<LocationInfo> {
             children: [
               Text(
                 "$locality | UTC $utcStr",
-                style: const TextStyle(fontSize: 16),
+                style: TextStyle(
+                  fontSize: 16,
+                  color: theme.colorScheme.onSurface,
+                ),
               ),
               Text(
                 "${pos.latitude?.toStringAsFixed(4)}, ${pos.longitude?.toStringAsFixed(4)}",
                 style: TextStyle(
-                    fontSize: 12,
-                    color: theme.colorScheme.onSurface.withOpacity(0.8)),
+                  fontSize: 12,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.8),
+                ),
               )
             ],
           );

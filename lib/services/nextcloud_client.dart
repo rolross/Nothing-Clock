@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
@@ -16,12 +17,14 @@ class NextcloudCredentials {
   final String loginName;
   final String userId;
   final String appPassword;
+  final String type;
 
   const NextcloudCredentials({
     required this.server,
     required this.loginName,
     required this.userId,
     required this.appPassword,
+    this.type = 'org.owncloud',
   });
 
   String get host => Uri.parse(server).host;
@@ -52,12 +55,14 @@ class NextcloudClient {
       final login = await _storage.read(key: 'nc_login');
       final user = await _storage.read(key: 'nc_user');
       final pass = await _storage.read(key: 'nc_password');
+      final type = await _storage.read(key: 'nc_type');
       if (server == null || login == null || pass == null) return null;
       return NextcloudCredentials(
         server: server,
         loginName: login,
         userId: user ?? login,
         appPassword: pass,
+        type: type ?? 'org.owncloud',
       );
     } catch (e) {
       debugPrint('loadCredentials failed: $e');
@@ -70,10 +75,11 @@ class NextcloudClient {
     await _storage.write(key: 'nc_login', value: c.loginName);
     await _storage.write(key: 'nc_user', value: c.userId);
     await _storage.write(key: 'nc_password', value: c.appPassword);
+    await _storage.write(key: 'nc_type', value: c.type);
   }
 
   static Future<void> clearCredentials() async {
-    for (final k in ['nc_server', 'nc_login', 'nc_user', 'nc_password']) {
+    for (final k in ['nc_server', 'nc_login', 'nc_user', 'nc_password', 'nc_type']) {
       await _storage.delete(key: k);
     }
   }
@@ -175,10 +181,36 @@ class NextcloudClient {
   static Uri _fileUri(NextcloudCredentials c) =>
       Uri.parse('${_folderUri(c)}/$fileName');
 
+  static Future<http.Response> _request(NextcloudCredentials c, String method, String url, {Map<String, String>? headers, String? body}) async {
+    const channel = MethodChannel('nextcloudSsoChannel');
+    try {
+      final res = await channel.invokeMapMethod<String, dynamic>('request', {
+        'method': method,
+        'url': url,
+        'headers': headers,
+        'body': body,
+        'account': {
+          'server': c.server,
+          'loginName': c.loginName,
+          'userId': c.userId,
+          'appPassword': c.appPassword,
+          'type': c.type,
+        }
+      });
+      return http.Response(res!['body'] ?? '', res['statusCode'] ?? 500);
+    } catch (e) {
+      // Fallback
+      debugPrint("SSO request failed, falling back to HTTP: $e");
+      final req = http.Request(method, Uri.parse(url));
+      req.headers.addAll(_headers(c, headers));
+      if (body != null) req.body = body;
+      return await http.Response.fromStream(
+          await req.send().timeout(const Duration(seconds: 20)));
+    }
+  }
+
   static Future<void> _mkcol(NextcloudCredentials c, String url) async {
-    final req = http.Request('MKCOL', Uri.parse(url))..headers.addAll(_headers(c));
-    final res = await http.Response.fromStream(
-        await req.send().timeout(const Duration(seconds: 20)));
+    final res = await _request(c, 'MKCOL', url);
     if (res.statusCode == 401) throw NextcloudAuthException();
     // 201 creada, 405 ya existe
     if (res.statusCode != 201 && res.statusCode != 405) {
@@ -203,11 +235,7 @@ class NextcloudClient {
     final base = _base(c);
     await _mkcol(c, '$base/${folder.split('/').first}');
     for (final legacy in legacyFolders) {
-      final req = http.Request('MOVE', Uri.parse('$base/$legacy'))
-        ..headers.addAll(
-            _headers(c, {'Destination': '$base/$folder', 'Overwrite': 'F'}));
-      final res = await http.Response.fromStream(
-          await req.send().timeout(const Duration(seconds: 20)));
+      final res = await _request(c, 'MOVE', '$base/$legacy', headers: {'Destination': '$base/$folder', 'Overwrite': 'F'});
       if (res.statusCode == 401) throw NextcloudAuthException();
       if (res.statusCode == 201 || res.statusCode == 204) break;
       // 404 no existía, 412 el destino ya existe: se ignora
@@ -217,28 +245,20 @@ class NextcloudClient {
   /// Descarga cualquier fichero por ruta relativa (null si no existe).
   static Future<String?> downloadPath(
       NextcloudCredentials c, String relativePath) async {
-    final res = await http
-        .get(
-          Uri.parse(
-              '${c.server}/remote.php/dav/files/${Uri.encodeComponent(c.userId)}/$relativePath'),
-          headers: _headers(c),
-        )
-        .timeout(const Duration(seconds: 20));
+    final res = await _request(c, 'GET', '${c.server}/remote.php/dav/files/${Uri.encodeComponent(c.userId)}/$relativePath');
     if (res.statusCode == 404) return null;
     if (res.statusCode == 401) throw NextcloudAuthException();
     if (res.statusCode != 200) throw Exception('GET ${res.statusCode}');
-    return utf8.decode(res.bodyBytes);
+    return res.body;
   }
 
   /// Devuelve el contenido del backup o null si no existe.
   static Future<String?> download(NextcloudCredentials c) async {
-    final res = await http
-        .get(_fileUri(c), headers: _headers(c))
-        .timeout(const Duration(seconds: 20));
+    final res = await _request(c, 'GET', _fileUri(c).toString());
     if (res.statusCode == 404) return null;
     if (res.statusCode == 401) throw NextcloudAuthException();
     if (res.statusCode != 200) throw Exception('GET ${res.statusCode}');
-    return utf8.decode(res.bodyBytes);
+    return res.body;
   }
 
   static String _errorDetail(http.Response res) {
@@ -257,13 +277,7 @@ class NextcloudClient {
       'text/plain',
       'application/json'
     ]) {
-      final res = await http
-          .put(
-            _fileUri(c),
-            headers: _headers(c, {'Content-Type': type}),
-            body: utf8.encode(content),
-          )
-          .timeout(const Duration(seconds: 20));
+      final res = await _request(c, 'PUT', _fileUri(c).toString(), headers: {'Content-Type': type}, body: content);
       if (res.statusCode == 401) throw NextcloudAuthException();
       if (res.statusCode == 200 ||
           res.statusCode == 201 ||

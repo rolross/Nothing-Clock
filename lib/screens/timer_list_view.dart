@@ -16,43 +16,42 @@ class TimerListView extends StatelessWidget {
     final outline =
         themeProvider.isDarkMode ? Colors.white : theme.colorScheme.tertiary;
 
-    return Scaffold(
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            Text(
-              tr("TIMERS"),
-              style: TextStyle(
-                color: theme.colorScheme.onSurface,
-                fontWeight: FontWeight.w500,
-                letterSpacing: 1.2,
-              ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: ListView(
+        padding: const EdgeInsets.only(top: 10, bottom: 100),
+        children: [
+          Text(
+            tr("TIMERS"),
+            style: TextStyle(
+              color: theme.colorScheme.onSurface,
+              fontWeight: FontWeight.w500,
+              letterSpacing: 1.2,
             ),
-            const SizedBox(height: 15),
-            for (final t in provider.timers) ...[
-              _TimerCard(timer: t),
-              const SizedBox(height: 10),
-            ],
-            InkWell(
-              onTap: () => showModalBottomSheet<void>(
-                context: context,
-                isScrollControlled: true,
-                builder: (_) => TimerFormSheet(
-                  onSave: (name, seconds) => provider.addTimer(name, seconds),
-                ),
-              ),
-              child: Container(
-                height: 80,
-                decoration: BoxDecoration(
-                  border: Border.all(color: outline, width: 0.5),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(Icons.add, color: outline),
-              ),
-            ),
+          ),
+          const SizedBox(height: 15),
+          for (final t in provider.timers) ...[
+            _TimerCard(timer: t),
+            const SizedBox(height: 10),
           ],
-        ),
+          InkWell(
+            onTap: () => showModalBottomSheet<void>(
+              context: context,
+              isScrollControlled: true,
+              builder: (_) => TimerFormSheet(
+                onSave: (name, seconds) => provider.addTimer(name, seconds),
+              ),
+            ),
+            child: Container(
+              height: 80,
+              decoration: BoxDecoration(
+                border: Border.all(color: outline, width: 0.5),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(Icons.add, color: outline),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -134,7 +133,7 @@ class _TimerCard extends StatelessWidget {
                   height: 56,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: running ? Color(0xFFD71921) : Colors.transparent,
+                    color: running ? const Color(0xFFD71921) : Colors.transparent,
                     border: Border.all(color: Colors.white, width: 1),
                   ),
                   child: Icon(running ? Icons.timer : Icons.play_arrow,

@@ -39,7 +39,11 @@ class _ClockStreamWidgetState extends State<ClockStreamWidget> {
               const SizedBox(width: _sideWidth),
               Text(
                 hm,
-                style: const TextStyle(fontSize: 60, fontFamily: "NDot"),
+                style: TextStyle(
+                  fontSize: 60,
+                  fontFamily: "NDot",
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
               ),
               SizedBox(
                 width: _sideWidth,

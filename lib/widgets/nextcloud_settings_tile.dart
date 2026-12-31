@@ -25,6 +25,10 @@ class NextcloudSettingsTile extends StatelessWidget {
   }
 
   Future<void> _connect(BuildContext context) async {
+    final success = await SyncService.instance.tryAutoConnect();
+    if (success) return;
+    
+    if (!context.mounted) return;
     final controller = TextEditingController(text: 'https://');
     final server = await showDialog<String>(
       context: context,
@@ -127,7 +131,7 @@ class NextcloudSettingsTile extends StatelessWidget {
                 child: Text(tr("Nextcloud sync").toUpperCase(),
                     maxLines: 1, overflow: TextOverflow.ellipsis)),
               const SizedBox(width: 15),
-              const Icon(FontAwesomeIcons.cloud, size: 15),
+              const Icon(Icons.cloud, size: 15),
             ],
           ),
           subtitle: Text(

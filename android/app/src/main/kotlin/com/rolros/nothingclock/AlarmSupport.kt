@@ -69,6 +69,8 @@ object AlarmStrings {
     fun stop(c: Context) = if (es(c)) "APAGAR" else "STOP"
     fun snooze(c: Context, minutes: Int) =
         if (es(c)) "POSPONER $minutes MIN" else "SNOOZE $minutes MIN"
+    fun snoozed(c: Context) = if (es(c)) "Alarma pospuesta" else "Snoozed alarm"
+    fun cancel(c: Context) = if (es(c)) "CANCELAR" else "CANCEL"
     fun missed(c: Context) = if (es(c)) "Alarma perdida" else "Missed alarm"
     fun fsiTitle(c: Context) =
         if (es(c)) "Permitir alarmas a pantalla completa" else "Allow full-screen alarms"
@@ -305,6 +307,13 @@ class AlarmActionReceiver : BroadcastReceiver() {
                 AlarmNotifier.snooze(context, id, kind, label)
                 pending.finish()
             }
+            AlarmNotifier.ACTION_CANCEL_SNOOZE -> {
+                val snoozeId = if (id < 0) id else -id - 1
+                AlarmScheduler.cancel(context, snoozeId)
+                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                nm.cancel(snoozeId)
+                pending.finish()
+            }
             else -> pending.finish()
         }
     }
@@ -322,6 +331,7 @@ object AlarmNotifier {
     const val MISSED_CHANNEL_ID = "alarm_missed_v1"
     const val ACTION_STOP = "com.rolros.nothingclock.ALARM_STOP"
     const val ACTION_SNOOZE = "com.rolros.nothingclock.ALARM_SNOOZE"
+    const val ACTION_CANCEL_SNOOZE = "com.rolros.nothingclock.ALARM_CANCEL_SNOOZE"
     const val ACTION_DISMISSED = "com.rolros.nothingclock.RING_DISMISSED"
     const val ACTION_RING = "com.rolros.nothingclock.ALARM_RING"
     const val TIMER_RUNNING_ID = 4243
@@ -528,9 +538,42 @@ object AlarmNotifier {
             AlarmScheduler.schedule(context, id, end, "timer", label, false)
         } else {
             val snoozeId = if (id < 0) id else -id - 1
+            val triggerAt = System.currentTimeMillis() + 600000L
             AlarmScheduler.schedule(
-                context, snoozeId, System.currentTimeMillis() + 600000L, "alarm", label, false
+                context, snoozeId, triggerAt, "alarm", label, false
             )
+            showSnoozedNotification(context, id, snoozeId, triggerAt, label)
         }
+    }
+
+    private fun showSnoozedNotification(context: Context, originalId: Int, snoozeId: Int, triggerAt: Long, label: String) {
+        ensureChannels(context)
+        val cancelIntent = Intent(context, AlarmActionReceiver::class.java).apply {
+            action = ACTION_CANCEL_SNOOZE
+            putExtra("id", originalId)
+        }
+        val cancelPi = PendingIntent.getBroadcast(context, snoozeId, cancelIntent, piFlags())
+
+        val title = AlarmStrings.snoozed(context)
+        val text = if (label.isNotEmpty()) label else AlarmStrings.alarm(context)
+
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(context, CHANNEL_ID)
+        else Notification.Builder(context)
+
+        builder.setSmallIcon(context.applicationInfo.icon)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setUsesChronometer(true)
+            .setChronometerCountDown(true)
+            .setWhen(triggerAt)
+            .setShowWhen(true)
+            .addAction(0, AlarmStrings.cancel(context), cancelPi)
+
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.notify(snoozeId, builder.build())
     }
 }

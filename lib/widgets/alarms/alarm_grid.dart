@@ -40,6 +40,7 @@ class AlarmGrid extends StatelessWidget {
     // Using GridView.builder for dynamic items + add button.
     // This is efficient since it only builds visible items.
     return GridView.builder(
+      padding: EdgeInsets.zero,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       itemCount: alarms.length + 1, // +1 for the add button

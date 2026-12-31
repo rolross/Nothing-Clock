@@ -3,109 +3,79 @@ import 'package:nothing_clock/l10n/app_locale.dart';
 import 'package:nothing_clock/screens/city_search_screen.dart';
 import 'package:nothing_clock/screens/settings_screen.dart';
 
-class TopBar extends StatefulWidget implements PreferredSizeWidget {
+class TopBar extends StatelessWidget implements PreferredSizeWidget {
   final GlobalKey<ScaffoldState>? scaffoldKey;
   final Function(int) callback;
-
-  const TopBar(
-      {super.key,
-      this.scaffoldKey,
-      required this.callback,
-      required this.selectedIndex});
-
   final int selectedIndex;
 
-  @override
-  // ignore: library_private_types_in_public_api
-  _TopBarState createState() => _TopBarState();
+  const TopBar({
+    super.key,
+    this.scaffoldKey,
+    required this.callback,
+    required this.selectedIndex,
+  });
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
-}
 
-class _TopBarState extends State<TopBar> with SingleTickerProviderStateMixin {
-  late TabController _tabController;
-
-  @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(
-      length: 4, 
-      vsync: this,
-      initialIndex: widget.selectedIndex,
-    );
-    _tabController.addListener(() {
-      if (widget.selectedIndex != _tabController.index) {
-        widget.callback(_tabController.index);
-      }
-    });
-  }
-
-  @override
-  void didUpdateWidget(TopBar oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.selectedIndex != _tabController.index) {
-      _tabController.index = widget.selectedIndex;
+  String _getTitle(int index) {
+    switch (index) {
+      case 0:
+        return tr("CLOCK");
+      case 1:
+        return tr("ALARMS");
+      case 2:
+        return tr("TIMER");
+      case 3:
+        return tr("STOPWATCH");
+      default:
+        return tr("CLOCK");
     }
-  }
-
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     ThemeData theme = Theme.of(context);
 
-    _tabController.index = widget.selectedIndex;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 15.0),
-      child: AppBar(
-        backgroundColor: theme.colorScheme.surface,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const SettingsScreen()),
-              );
-            },
-          ),
-        ],
-        leading: _tabController.index == 0 ? IconButton(
-            onPressed: () {
-              Navigator.push(
+    return AppBar(
+      backgroundColor: theme.colorScheme.surface,
+      surfaceTintColor: Colors.transparent,
+      scrolledUnderElevation: 0,
+      elevation: 0,
+      centerTitle: true,
+      leading: selectedIndex == 0
+          ? IconButton(
+              onPressed: () {
+                Navigator.push(
                   context,
                   MaterialPageRoute(
                     builder: (context) => const CitySearchScreen(),
-                  ));
-            },
-            icon: const Icon(Icons.add)) : const SizedBox.shrink(),
-        title: TabBar(
-          onTap: (value) {
-            setState(() {
-              widget.callback(value);
-            });
-          },
-          controller: _tabController,
-          isScrollable: true,
-          labelColor: Color(0xFFD71921),
-          tabAlignment: TabAlignment.start,
-          dividerColor: Colors.transparent,
-          unselectedLabelColor: theme.colorScheme.onSurface,
-          indicatorColor: Colors.transparent,
-          tabs: [
-            Tab(text: tr("CLOCK")),
-            Tab(text: tr("ALARMS")),
-            Tab(text: tr("TIMER")),
-            Tab(text: tr("STOPWATCH")),
-          ],
+                  ),
+                );
+              },
+              icon: Icon(Icons.add, color: theme.colorScheme.onSurface),
+            )
+          : const SizedBox(width: 48),
+      title: Text(
+        _getTitle(selectedIndex),
+        style: TextStyle(
+          fontFamily: 'NDot',
+          fontSize: 22,
+          letterSpacing: 2.0,
+          color: theme.colorScheme.onSurface,
         ),
       ),
+      actions: [
+        IconButton(
+          icon: Icon(Icons.settings_outlined, color: theme.colorScheme.onSurface),
+          onPressed: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => const SettingsScreen()),
+            );
+          },
+        ),
+      ],
     );
   }
 }

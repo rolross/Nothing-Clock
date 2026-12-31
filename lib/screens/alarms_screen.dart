@@ -5,7 +5,6 @@ import 'package:nothing_clock/widgets/nothing_pill.dart';
 import 'package:nothing_clock/services/sync_service.dart';
 import 'package:nothing_clock/l10n/app_locale.dart';
 import 'package:nothing_clock/services/alarms_service.dart';
-import 'package:nothing_clock/widgets/alarms/alarm_form_bottom_sheet.dart';
 import 'package:nothing_clock/providers/theme_provider.dart';
 import 'package:nothing_clock/view_models/alarms_view_model.dart';
 import 'package:nothing_clock/widgets/alarms/alarm_grid.dart';
@@ -34,10 +33,7 @@ class _AlarmsScreenState extends State<AlarmsScreen> with WidgetsBindingObserver
     SyncService.remoteApplied.addListener(_loadAlarms);
     AlarmsService.changes.addListener(_loadAlarms);
     
-    // Initialize view model
     _viewModel = AlarmsViewModel();
-    
-    // Load alarms data when screen initializes
     _loadAlarms();
   }
 
@@ -63,63 +59,49 @@ class _AlarmsScreenState extends State<AlarmsScreen> with WidgetsBindingObserver
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final themeProvider = Provider.of<ThemeProvider>(context);
-    
-    // Calculate block size dynamically based on screen width and padding.
-    // This ensures proper responsive layout across different screen sizes.
     final blockSize = (MediaQuery.of(context).size.width - 40 - 10) / 2;
 
-    // Wrap the UI in a ListenableBuilder to respond to view model changes
     return ListenableBuilder(
       listenable: _viewModel,
       builder: (context, _) {
-        return Scaffold(
-          body: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(20.0),
-              child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Sleep Time section header
-                    _buildSectionHeader(tr("SLEEP TIME"), theme),
-                    const SizedBox(height: 15),
-                    
-                    // Custom widget for Sleep Time alarm
-                    if (_viewModel.sleepAlarm != null)
-                      SleepAlarmBlock(
-                        key: ValueKey('sleep-${_viewModel.sleepAlarm!.uiRev}-${_viewModel.sleepAlarm!.isEnabled}'),
-                        isDarkMode: themeProvider.isDarkMode,
-                        sleepTime: _viewModel.sleepAlarm!.time,
-                        sleepDays: _sleepDaysList(_viewModel.sleepAlarm!),
-                        isSleepEnabled: _viewModel.sleepAlarm!.isEnabled,
-                        onToggle: () => _onToggleAlarm(_viewModel.sleepAlarm!),
-                        onTap: _editSleep,
-                      ),
-                    const SizedBox(height: 35),
-                    
-                    // Other alarms section header
-                    _buildSectionHeader(tr("OTHER"), theme),
-                    const SizedBox(height: 15),
-                    
-                    // Grid of alarms with add button
-                    AlarmGrid(
-                      alarms: _viewModel.alarms,
-                      blockSize: blockSize,
-                      onToggleAlarm: _onToggleAlarm,
-                      onAddAlarm: (alarm) async {
-                        await _viewModel.addAlarm(alarm);
-                        _showRingsIn(alarm);
-                      },
-                      onEditAlarm: (alarm, time, days, label) async {
-                        await _viewModel.updateAlarm(alarm, time, days, label);
-                        _showRingsIn(alarm);
-                      },
-                      onDeleteAlarm: (alarm) => _viewModel.deleteAlarm(alarm),
-                    ),
-                  ],
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20.0),
+          child: ListView(
+            padding: const EdgeInsets.only(top: 10.0, bottom: 100.0),
+            children: [
+              _buildSectionHeader(tr("SLEEP TIME"), theme),
+              const SizedBox(height: 15),
+
+              if (_viewModel.sleepAlarm != null)
+                SleepAlarmBlock(
+                  key: ValueKey('sleep-${_viewModel.sleepAlarm!.uiRev}-${_viewModel.sleepAlarm!.isEnabled}'),
+                  isDarkMode: themeProvider.isDarkMode,
+                  sleepTime: _viewModel.sleepAlarm!.time,
+                  sleepDays: _sleepDaysList(_viewModel.sleepAlarm!),
+                  isSleepEnabled: _viewModel.sleepAlarm!.isEnabled,
+                  onToggle: () => _onToggleAlarm(_viewModel.sleepAlarm!),
+                  onTap: _editSleep,
                 ),
+              const SizedBox(height: 35),
+
+              _buildSectionHeader(tr("OTHER"), theme),
+              const SizedBox(height: 15),
+
+              AlarmGrid(
+                alarms: _viewModel.alarms,
+                blockSize: blockSize,
+                onToggleAlarm: _onToggleAlarm,
+                onAddAlarm: (alarm) async {
+                  await _viewModel.addAlarm(alarm);
+                  _showRingsIn(alarm);
+                },
+                onEditAlarm: (alarm, time, days, label) async {
+                  await _viewModel.updateAlarm(alarm, time, days, label);
+                  _showRingsIn(alarm);
+                },
+                onDeleteAlarm: (alarm) => _viewModel.deleteAlarm(alarm),
               ),
-            ),
+            ],
           ),
         );
       },
@@ -175,7 +157,6 @@ class _AlarmsScreenState extends State<AlarmsScreen> with WidgetsBindingObserver
     }
   }
 
-  /// Creates a consistently styled section header
   Widget _buildSectionHeader(String title, ThemeData theme) {
     return Text(
       title,

@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:hive/hive.dart';
+import 'dart:io';
 import 'package:nothing_clock/models/alarm.dart';
 import 'package:nothing_clock/services/alarms_service.dart';
 import 'package:nothing_clock/services/nextcloud_client.dart';
@@ -58,6 +60,38 @@ class SyncService extends ChangeNotifier with WidgetsBindingObserver {
   void _stopPeriodic() {
     _periodic?.cancel();
     _periodic = null;
+  }
+
+  static const MethodChannel _ssoChannel = MethodChannel('nextcloudSsoChannel');
+
+  Future<bool> tryAutoConnect() async {
+    try {
+      if (Platform.isAndroid) {
+        final ssoData = await _ssoChannel.invokeMapMethod<String, dynamic>('importAccount');
+        if (ssoData != null && ssoData.containsKey('appPassword')) {
+          final creds = NextcloudCredentials(
+            server: ssoData['server'],
+            loginName: ssoData['loginName'],
+            userId: ssoData['userId'] ?? ssoData['loginName'],
+            appPassword: ssoData['appPassword'],
+            type: ssoData['type'] ?? 'org.owncloud',
+          );
+          await NextcloudClient.saveCredentials(creds);
+          _creds = creds;
+          _startPeriodic();
+          lastError = null;
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.remove('sync_last_local');
+          await prefs.remove('sync_last_remote');
+          notifyListeners();
+          unawaited(sync());
+          return true;
+        }
+      }
+    } catch (e) {
+      debugPrint('Nextcloud SSO failed or not used: $e');
+    }
+    return false;
   }
 
   Future<void> connect(String server, {bool Function()? isCancelled}) async {

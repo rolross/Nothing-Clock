@@ -15,14 +15,50 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import com.nextcloud.android.sso.AccountImporter
+import com.nextcloud.android.sso.model.SingleSignOnAccount
 
 class MainActivity : FlutterActivity() {
     private val CLOCK_EVENT_CHANNEL = "clockEventChannel"
     private val EXACT_ALARM_CHANNEL = "exactAlarmChannel"
     private val NATIVE_ALARM_CHANNEL = "nativeAlarmChannel"
+    private val NEXTCLOUD_CHANNEL = "nextcloudSsoChannel"
     private var eventSink: EventChannel.EventSink? = null
     private var alarmChannel: MethodChannel? = null
     private var pendingRing: Map<String, Any?>? = null
+    private var pendingSsoResult: MethodChannel.Result? = null
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        try {
+            AccountImporter.onActivityResult(requestCode, resultCode, data, this) { ssoAccount: SingleSignOnAccount ->
+                pendingSsoResult?.success(mapOf(
+                    "loginName" to ssoAccount.name,
+                    "server" to ssoAccount.url,
+                    "userId" to ssoAccount.userId,
+                    "appPassword" to ssoAccount.token,
+                    "type" to (ssoAccount.type ?: "org.owncloud")
+                ))
+                pendingSsoResult = null
+            }
+        } catch (e: Exception) {
+            pendingSsoResult?.error("CANCELLED", "User cancelled or error", e.message)
+            pendingSsoResult = null
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        try {
+            AccountImporter.onRequestPermissionsResult(requestCode, permissions.filterNotNull().toTypedArray(), grantResults, this)
+        } catch (e: Exception) {
+            // Ignored
+        }
+    }
 
     private val timeChangerReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -107,6 +143,23 @@ class MainActivity : FlutterActivity() {
                 eventSink = null
             }
         })
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NEXTCLOUD_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                if (call.method == "importAccount") {
+                    pendingSsoResult = result
+                    try {
+                        AccountImporter.requestAndroidAccountPermissionsAndPickAccount(this)
+                    } catch (e: Exception) {
+                        result.error("ERROR", "Failed to launch account picker", e.message)
+                        pendingSsoResult = null
+                    }
+                } else if (call.method == "request") {
+                    NcSsoHandler(this).onMethodCall(call, result)
+                } else {
+                    result.notImplemented()
+                }
+            }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, EXACT_ALARM_CHANNEL)
             .setMethodCallHandler { call, result ->

@@ -40,21 +40,21 @@ class SettingsScreen extends StatelessWidget {
                     context,
                     tr("Github Repository"),
                     tr("View the source code on Github, contribute, or report issues."),
-                    FontAwesomeIcons.github, () {
+                    Icons.code, () {
                   _launchURL("https://github.com/rolross/Nothing-Clock");
                 }, null),
                 _buildListTile(
                     context,
                     tr("Language"),
                     _languageName(localeProvider.choice),
-                    FontAwesomeIcons.globe,
+                    Icons.language,
                     () => _showLanguageDialog(context, localeProvider),
                     null),
                 _buildListTile(
                     context,
                     tr("Show seconds"),
                     tr("World clocks"),
-                    FontAwesomeIcons.clock,
+                    Icons.access_time,
                     () {},
                     SwitchButton(
                       activeTrackColor: theme.colorScheme.tertiary,
@@ -67,7 +67,7 @@ class SettingsScreen extends StatelessWidget {
                     )),
                 const NextcloudSettingsTile(),
                 _buildListTile(context, tr("Theme"), tr(themeProvider.currentTheme.toString()),
-                    FontAwesomeIcons.palette, () {
+                    Icons.palette, () {
                   themeProvider.toggleTheme();
                 },
                     SwitchButton(
